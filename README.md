@@ -28,3 +28,4 @@ dotnet run --project EuroCoinDownloader
 - **Sequential Pacing & Jitter:** Requests execute strictly sequentially with a concurrency of 1 with a minimum **10-second delay** plus randomized jitter between consecutive calls to prevent burst traffic.
 - **Backoff & Retry Limits:** If the server responds with `429 Too Many Requests` or `503 Service Unavailable`, the client honors the `Retry-After` header (or applies an increasing backoff) and halts after a small, bounded number of retries.
 - **Request Auditing:** Every outgoing HTTP request and response status is logged with timestamps to `http-requests.log` for transparency and debugging.
+- **File caching:** Downloaded images are stored locally, and checked for before sending a HTTP request, to prevent unnecessary traffic from re-download of already successful downloads.
