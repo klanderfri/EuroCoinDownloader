@@ -125,6 +125,7 @@ public class CoinArchiveBuilder
     /// <returns>A <see cref="Task"/> representing the asynchronous processing of the country's images.</returns>
     private async Task ProcessCountryAsync(string iso3, Uri countryUri, int countryNumber, int totalCountries)
     {
+        countryUri = RemoveItokQueryParameter(countryUri);
         Console.WriteLine($"Processing {iso3.ToUpperInvariant()} ({countryUri}) country {countryNumber}/{totalCountries}...");
         var countryHtml = await GetStringWithLoggingAsync(countryUri);
         var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -204,8 +205,11 @@ public class CoinArchiveBuilder
         try
         {
             await using var imageStream = await response.Content.ReadAsStreamAsync();
-            await using var fileStream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await imageStream.CopyToAsync(fileStream);
+            await using (var fileStream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await imageStream.CopyToAsync(fileStream);
+            }
+
             File.Move(temporaryPath, imagePath);
         }
         finally
