@@ -18,3 +18,13 @@ A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` 
 ```bash
 dotnet run --project EuroCoinDownloader
 ```
+
+## Crawler Policy & Rate Limiting
+
+`EuroCoinDownloader` is designed for low-volume, non-commercial educational use and follows standard web-crawling etiquette:
+
+- **Transparent Identification:** All requests send an RFC-compliant `User-Agent` header linking back to this repository along with a direct contact email (`software@bjornlarsson.dev`).
+- **`robots.txt` Compliance:** Before scraping any pages or assets, the application fetches and saves the target subdomain's `robots.txt` file for future troubleshooting. `Crawl-delay` directives are manually read and respected.
+- **Sequential Pacing & Jitter:** Requests execute strictly sequentially with a concurrency of 1 with a minimum **10-second delay** plus randomized jitter between consecutive calls to prevent burst traffic.
+- **Backoff & Retry Limits:** If the server responds with `429 Too Many Requests` or `503 Service Unavailable`, the client honors the `Retry-After` header (or applies exponential backoff) and halts after a small, bounded number of retries.
+- **Request Auditing:** Every outgoing HTTP request and response status is logged with timestamps to `http-requests.log` for transparency and debugging.
