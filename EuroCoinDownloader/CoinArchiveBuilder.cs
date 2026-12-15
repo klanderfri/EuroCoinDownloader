@@ -15,7 +15,7 @@ public class CoinArchiveBuilder
     private const int DefaultHttpRequestDelaySeconds = 10;
     private const int MinimumRequestJitterSeconds = 1;
     private const int MaximumRequestJitterSeconds = 3;
-    private static readonly int[] RetryDelaysSeconds = [10, 20, 60, 300];
+    private static readonly int[] SecondsAddedToRetries = [10, 20, 50];
 
     private readonly HttpClient _http;
     private readonly string _baseUrl;
@@ -247,7 +247,7 @@ public class CoinArchiveBuilder
             }
 
             var statusCode = response.StatusCode;
-            if (attempt > RetryDelaysSeconds.Length)
+            if (attempt > SecondsAddedToRetries.Length)
             {
                 var reasonPhrase = response.ReasonPhrase;
                 response.Dispose();
@@ -258,7 +258,7 @@ public class CoinArchiveBuilder
                     statusCode);
             }
 
-            var delay = TimeSpan.FromSeconds(RetryDelaysSeconds[attempt - 1]) + GetRequestJitter();
+            var delay = TimeSpan.FromSeconds(SecondsAddedToRetries[attempt - 1]) + GetRequestJitter() + GetDefaultRequestDelay();
             response.Dispose();
 
             var retryAt = DateTime.Now.Add(delay);
