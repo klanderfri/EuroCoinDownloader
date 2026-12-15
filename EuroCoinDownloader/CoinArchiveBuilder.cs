@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Headers;
 
 namespace EuroCoinDownloader;
 
@@ -15,7 +14,7 @@ public class CoinArchiveBuilder
     private const int DefaultHttpRequestDelaySeconds = 10;
     private const int MinimumRequestJitterSeconds = 1;
     private const int MaximumRequestJitterSeconds = 3;
-    private const int MaximumBackoffSeconds = 1* 60 * 60;
+    private static readonly int[] RetryDelaysSeconds = [10, 20, 60, 300];
 
     private readonly HttpClient _http;
     private readonly string _baseUrl;
@@ -153,6 +152,10 @@ public class CoinArchiveBuilder
                 await entryStream.WriteAsync(imageBytes);
                 Console.WriteLine($"  Saved {entryPath} (at {DateTime.Now:HH:mm:ss}).");
             }
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 Console.WriteLine($"  Failed to download {imgUri}: {ex.Message}");
@@ -176,7 +179,7 @@ public class CoinArchiveBuilder
 
     private async Task<HttpResponseMessage> SendWithRetryAsync(Uri uri, string acceptHeader)
     {
-        var backoffSeconds = 2;
+        var attempt = 0;
 
         while (true)
         {
@@ -194,6 +197,7 @@ public class CoinArchiveBuilder
             request.Headers.TryAddWithoutValidation("Accept", acceptHeader);
             _lastRequestStartedUtc = DateTimeOffset.UtcNow;
             var response = await _http.SendAsync(request);
+            attempt++;
 
             if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
             {
@@ -201,34 +205,25 @@ public class CoinArchiveBuilder
                 return response;
             }
 
-            var retryAfterValue = response.Headers.TryGetValues("Retry-After", out var retryAfterValues)
-                ? retryAfterValues.FirstOrDefault()
-                : null;
-            var delay = TimeSpan.FromSeconds(backoffSeconds + DefaultHttpRequestDelaySeconds);
-
-            if (!string.IsNullOrWhiteSpace(retryAfterValue)
-                && RetryConditionHeaderValue.TryParse(retryAfterValue, out var retryAfter))
+            var statusCode = response.StatusCode;
+            if (attempt > RetryDelaysSeconds.Length)
             {
-                if (retryAfter.Delta is TimeSpan retryAfterDelay)
-                    delay = retryAfterDelay;
-                else if (retryAfter.Date is DateTimeOffset retryAtUtc)
-                    delay = retryAtUtc - DateTimeOffset.UtcNow;
-
-                if (delay < TimeSpan.Zero)
-                    delay = TimeSpan.Zero;
+                var reasonPhrase = response.ReasonPhrase;
+                response.Dispose();
+                _nextRequestDelay = GetDefaultRequestDelay();
+                throw new HttpRequestException(
+                    $"Request for {uri} failed with HTTP {(int)statusCode} ({reasonPhrase}) after {attempt} attempts.",
+                    null,
+                    statusCode);
             }
 
-            delay += GetRequestJitter();
+            var delay = TimeSpan.FromSeconds(RetryDelaysSeconds[attempt - 1]) + GetRequestJitter();
             response.Dispose();
 
             var retryAt = DateTime.Now.Add(delay);
-            Console.WriteLine($"  Received HTTP {(int)response.StatusCode}. Retrying {uri} after {delay} (at {retryAt:HH:mm:ss}).");
+            Console.WriteLine($"  Received HTTP {(int)statusCode}. Retrying {uri} after {delay} (at {retryAt:HH:mm:ss}).");
             _nextRequestDelay = delay;
             await Task.Delay(delay);
-
-            backoffSeconds = backoffSeconds >= MaximumBackoffSeconds
-                ? MaximumBackoffSeconds
-                : backoffSeconds * 2;
         }
     }
 
