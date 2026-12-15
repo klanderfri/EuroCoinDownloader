@@ -1,0 +1,256 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
+
+namespace EuroCoinDownloader;
+
+/// <summary>
+/// Downloads national euro coin images from the European Commission website and packages them into a ZIP archive.
+/// </summary>
+public class CoinArchiveBuilder
+{
+    private const string RequestLogFilename = "http-requests.log";
+    private const string TextAcceptHeader = "text/plain,text/html,application/xml;q=1.0,*/*;q=0.8";
+    private const string ImageAcceptHeader = "image/png,image/jpg,image/;q=1.0,/*;q=0.8";
+    private const int DefaultHttpRequestDelaySeconds = 10;
+    private const int MinimumRequestJitterSeconds = 1;
+    private const int MaximumRequestJitterSeconds = 3;
+    private const int MaximumBackoffSeconds = 1* 60 * 60;
+
+    private readonly HttpClient _http;
+    private readonly string _baseUrl;
+    private DateTimeOffset? _lastRequestStartedUtc;
+    private TimeSpan _nextRequestDelay = GetDefaultRequestDelay();
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CoinArchiveBuilder"/> class.
+    /// </summary>
+    /// <param name="http">The <see cref="HttpClient"/> instance used to perform web requests.</param>
+    /// <param name="baseUrl">The URL of the European Commission national sides overview page.</param>
+    public CoinArchiveBuilder(HttpClient http, string baseUrl)
+    {
+        _http = http;
+        _baseUrl = baseUrl;
+    }
+
+    /// <summary>
+    /// Downloads and saves the robots.txt files for the relevant European Commission domains, fetches all country subpages,
+    /// downloads each coin image, renames it using ISO 3166-1 alpha-3 codes and sortable denominations, and writes the result to <paramref name="zipFilename"/>.
+    /// </summary>
+    /// <param name="zipFilename">The output file path for the generated ZIP archive.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous archive creation operation.</returns>
+    public async Task BuildArchiveAsync(string zipFilename)
+    {
+        LogProgramStart();
+        var baseUri = new Uri(_baseUrl);
+        var robotsTxtDownloader = new RobotsTxtDownloader(GetStringWithLoggingAsync, [baseUri]);
+        await robotsTxtDownloader.DownloadAsync();
+
+        Console.WriteLine("Fetching main page...");
+        var mainHtml = await GetStringWithLoggingAsync(baseUri);
+
+        var countryLinks = ExtractCountryLinks(mainHtml, baseUri).ToArray();
+        //Shuffle the country codes to randomize the download order and spread out the pressure on the European Commission's servers.
+        Random.Shared.Shuffle(countryLinks);
+
+        if (File.Exists(zipFilename))
+        {
+            File.Delete(zipFilename);
+        }
+
+        using var zipStream = new FileStream(zipFilename, FileMode.Create);
+        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Create);
+
+        for (var index = 0; index < countryLinks.Length; index++)
+        {
+            var (iso3, countryUri) = countryLinks[index];
+            await ProcessCountryAsync(archive, iso3, countryUri, index + 1, countryLinks.Length);
+        }
+    }
+
+    /// <summary>
+    /// Extracts a sorted dictionary mapping ISO 3166-1 alpha-3 country codes to their corresponding subpage URIs.
+    /// </summary>
+    /// <param name="mainHtml">The HTML content of the main euro coins overview page.</param>
+    /// <param name="baseUri">The base <see cref="Uri"/> used to resolve relative country links.</param>
+    /// <returns>A <see cref="SortedDictionary{TKey, TValue}"/> sorted alphabetically by ISO 3166-1 alpha-3 code.</returns>
+    private static SortedDictionary<string, Uri> ExtractCountryLinks(string mainHtml, Uri baseUri)
+    {
+        var countryLinks = new SortedDictionary<string, Uri>();
+
+        foreach (var (openTag, innerHtml) in HtmlParser.ExtractAnchorElements(mainHtml))
+        {
+            var cleanName = WebUtility.HtmlDecode(HtmlParser.StripHtmlTags(innerHtml)).Trim();
+
+            if (CountryCodes.Iso3Map.TryGetValue(cleanName, out var iso3))
+            {
+                var href = HtmlParser.ExtractAttribute(openTag, "href");
+                if (!string.IsNullOrWhiteSpace(href))
+                {
+                    countryLinks[iso3] = new Uri(baseUri, href);
+                }
+            }
+        }
+
+        return countryLinks;
+    }
+
+    /// <summary>
+    /// Downloads all valid euro coin images from a single country's subpage and adds them to the ZIP archive.
+    /// </summary>
+    /// <param name="archive">The open <see cref="ZipArchive"/> receiving the coin image entries.</param>
+    /// <param name="iso3">The lowercase ISO 3166-1 alpha-3 code for the country.</param>
+    /// <param name="countryUri">The URI of the country's euro coin subpage.</param>
+    /// <param name="countryNumber">The one-based position of this country in the download order.</param>
+    /// <param name="totalCountries">The total number of countries to process.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous processing of the country's images.</returns>
+    private async Task ProcessCountryAsync(ZipArchive archive, string iso3, Uri countryUri, int countryNumber, int totalCountries)
+    {
+        Console.WriteLine($"Processing {iso3.ToUpperInvariant()} ({countryUri}) country {countryNumber}/{totalCountries}...");
+        var countryHtml = await GetStringWithLoggingAsync(countryUri);
+        var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var tag in HtmlParser.ExtractSelfClosingTags(countryHtml, "img"))
+        {
+            var src = HtmlParser.ExtractAttribute(tag, "src");
+            if (string.IsNullOrWhiteSpace(src))
+                continue;
+
+            if (src.Contains("logo", StringComparison.OrdinalIgnoreCase) ||
+                src.Contains("icon", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var alt = HtmlParser.ExtractAttribute(tag, "alt");
+            var title = HtmlParser.ExtractAttribute(tag, "title");
+            var imgUri = new Uri(countryUri, src);
+            var fileNameFromUrl = Path.GetFileName(imgUri.AbsolutePath);
+
+            var context = $"{alt} {title} {fileNameFromUrl}";
+            var denom = DenominationParser.Parse(context);
+
+            if (denom is null)
+                continue;
+
+            var ext = Path.GetExtension(imgUri.AbsolutePath).ToLowerInvariant();
+            if (string.IsNullOrEmpty(ext))
+                ext = ".png";
+
+            var basePath = $"{iso3}/{iso3}-{denom}";
+            var entryPath = $"{basePath}{ext}";
+            int seriesIdx = 2;
+
+            while (!seenFiles.Add(entryPath))
+            {
+                entryPath = $"{basePath}-series{seriesIdx}{ext}";
+                seriesIdx++;
+            }
+
+            try
+            {
+                var imageBytes = await GetByteArrayWithLoggingAsync(imgUri);
+                var entry = archive.CreateEntry(entryPath.Replace('\\', '/'), CompressionLevel.Optimal);
+                await using var entryStream = entry.Open();
+                await entryStream.WriteAsync(imageBytes);
+                Console.WriteLine($"  Saved {entryPath} (at {DateTime.Now:HH:mm:ss}).");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"  Failed to download {imgUri}: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task<string> GetStringWithLoggingAsync(Uri uri)
+    {
+        using var response = await SendWithRetryAsync(uri, TextAcceptHeader);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private async Task<byte[]> GetByteArrayWithLoggingAsync(Uri uri)
+    {
+        using var response = await SendWithRetryAsync(uri, ImageAcceptHeader);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync();
+    }
+
+    private async Task<HttpResponseMessage> SendWithRetryAsync(Uri uri, string acceptHeader)
+    {
+        var backoffSeconds = 2;
+
+        while (true)
+        {
+            if (_lastRequestStartedUtc is DateTimeOffset lastRequestStartedUtc)
+            {
+                var elapsed = DateTimeOffset.UtcNow - lastRequestStartedUtc;
+                var remaining = _nextRequestDelay - elapsed;
+
+                if (remaining > TimeSpan.Zero)
+                    await Task.Delay(remaining);
+            }
+
+            LogHttpRequest(uri);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.TryAddWithoutValidation("Accept", acceptHeader);
+            _lastRequestStartedUtc = DateTimeOffset.UtcNow;
+            var response = await _http.SendAsync(request);
+
+            if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
+            {
+                _nextRequestDelay = GetDefaultRequestDelay();
+                return response;
+            }
+
+            var retryAfterValue = response.Headers.TryGetValues("Retry-After", out var retryAfterValues)
+                ? retryAfterValues.FirstOrDefault()
+                : null;
+            var delay = TimeSpan.FromSeconds(backoffSeconds + DefaultHttpRequestDelaySeconds);
+
+            if (!string.IsNullOrWhiteSpace(retryAfterValue)
+                && RetryConditionHeaderValue.TryParse(retryAfterValue, out var retryAfter))
+            {
+                if (retryAfter.Delta is TimeSpan retryAfterDelay)
+                    delay = retryAfterDelay;
+                else if (retryAfter.Date is DateTimeOffset retryAtUtc)
+                    delay = retryAtUtc - DateTimeOffset.UtcNow;
+
+                if (delay < TimeSpan.Zero)
+                    delay = TimeSpan.Zero;
+            }
+
+            delay += GetRequestJitter();
+            response.Dispose();
+
+            var retryAt = DateTime.Now.Add(delay);
+            Console.WriteLine($"  Received HTTP {(int)response.StatusCode}. Retrying {uri} after {delay} (at {retryAt:HH:mm:ss}).");
+            _nextRequestDelay = delay;
+            await Task.Delay(delay);
+
+            backoffSeconds = backoffSeconds >= MaximumBackoffSeconds
+                ? MaximumBackoffSeconds
+                : backoffSeconds * 2;
+        }
+    }
+
+    private static TimeSpan GetDefaultRequestDelay()
+    {
+        return TimeSpan.FromSeconds(DefaultHttpRequestDelaySeconds) + GetRequestJitter();
+    }
+
+    private static TimeSpan GetRequestJitter()
+    {
+        return TimeSpan.FromSeconds(Random.Shared.Next(MinimumRequestJitterSeconds, MaximumRequestJitterSeconds + 1));
+    }
+
+    private static void LogProgramStart()
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToString("O");
+        File.AppendAllText(RequestLogFilename, $"{Environment.NewLine}{Environment.NewLine}{timestamp} Program started{Environment.NewLine}");
+    }
+
+    private static void LogHttpRequest(Uri uri)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToString("O");
+        File.AppendAllText(RequestLogFilename, $"{timestamp} {uri.AbsoluteUri}{Environment.NewLine}");
+    }
+}
