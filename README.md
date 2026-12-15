@@ -29,3 +29,4 @@ dotnet run --project EuroCoinDownloader
 - **Backoff & Retry Limits:** If the server responds with `429 Too Many Requests` or `503 Service Unavailable`, the client honors the `Retry-After` header (or applies an increasing backoff) and halts after a small, bounded number of retries.
 - **Request Auditing:** Every outgoing HTTP request and response status is logged with timestamps to `http-requests.log` for transparency and debugging.
 - **File caching:** Downloaded images are stored locally, and checked for before sending a HTTP request, to prevent unnecessary traffic from re-download of already successful downloads.
+- **Randomized request queue:** The order of country processing is randomized to spread the load across the server resources and prevent excessive requests for files belonging to countries in the beginning of the alphabet.
