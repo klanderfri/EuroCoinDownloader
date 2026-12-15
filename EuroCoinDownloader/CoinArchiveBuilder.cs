@@ -179,6 +179,7 @@ public class CoinArchiveBuilder
 
     private async Task<HttpResponseMessage> SendWithRetryAsync(Uri uri, string acceptHeader)
     {
+        uri = RemoveItokQueryParameter(uri);
         var attempt = 0;
 
         while (true)
@@ -225,6 +226,31 @@ public class CoinArchiveBuilder
             _nextRequestDelay = delay;
             await Task.Delay(delay);
         }
+    }
+
+    private static Uri RemoveItokQueryParameter(Uri uri)
+    {
+        var query = uri.Query;
+        if (string.IsNullOrEmpty(query) || query == "?")
+            return uri;
+
+        var parameters = query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        var filteredParameters = parameters.Where(parameter =>
+        {
+            var separatorIndex = parameter.IndexOf('=');
+            var name = separatorIndex >= 0 ? parameter[..separatorIndex] : parameter;
+            return !Uri.UnescapeDataString(name).Equals("itok", StringComparison.OrdinalIgnoreCase);
+        }).ToArray();
+
+        if (filteredParameters.Length == parameters.Length)
+            return uri;
+
+        var builder = new UriBuilder(uri)
+        {
+            Query = string.Join("&", filteredParameters)
+        };
+
+        return builder.Uri;
     }
 
     private static TimeSpan GetDefaultRequestDelay()
