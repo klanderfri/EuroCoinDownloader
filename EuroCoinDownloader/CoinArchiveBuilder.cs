@@ -13,8 +13,8 @@ public class CoinArchiveBuilder
     private const string TextAcceptHeader = "text/plain,text/html,application/xml;q=1.0,*/*;q=0.8";
     private const string ImageAcceptHeader = "image/png,image/jpg,image/;q=1.0,/*;q=0.8";
     private const int DefaultHttpRequestDelaySeconds = 10;
-    private const int MinimumRequestJitterSeconds = 1;
-    private const int MaximumRequestJitterSeconds = 3;
+    private const int MinimumRequestJitterMs = 100; //One hundred ms.
+    private const int MaximumRequestJitterMs = 3000; //Three thousand ms.
     private static readonly int[] SecondsAddedToRetries = [10, 30, 75, 300];
 
     private readonly HttpClient _http;
@@ -304,7 +304,7 @@ public class CoinArchiveBuilder
 
     private static TimeSpan GetRequestJitter()
     {
-        return TimeSpan.FromSeconds(Random.Shared.Next(MinimumRequestJitterSeconds, MaximumRequestJitterSeconds + 1));
+        return TimeSpan.FromMilliseconds(Random.Shared.Next(MinimumRequestJitterMs, MaximumRequestJitterMs + 1));
     }
 
     private static void LogProgramStart()
