@@ -15,7 +15,7 @@ public class CoinArchiveBuilder
     private const int DefaultHttpRequestDelaySeconds = 10;
     private const int MinimumRequestJitterSeconds = 1;
     private const int MaximumRequestJitterSeconds = 3;
-    private static readonly int[] SecondsAddedToRetries = [10, 20, 50];
+    private static readonly int[] SecondsAddedToRetries = [10, 30, 75, 300];
 
     private readonly HttpClient _http;
     private readonly string _baseUrl;
