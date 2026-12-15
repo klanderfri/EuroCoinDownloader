@@ -266,7 +266,7 @@ public class CoinArchiveBuilder
             response.Dispose();
 
             var retryAt = DateTime.Now.Add(delay);
-            Console.WriteLine($"  Received HTTP {(int)statusCode}. Retrying {uri} after {delay} (at {retryAt:HH:mm:ss}).");
+            Console.WriteLine($"  Received HTTP {(int)statusCode}. Retrying {uri} after {delay:mm\\:ss\\.fff} (at {retryAt:HH:mm:ss}).");
             _nextRequestDelay = delay;
             await Task.Delay(delay);
         }
