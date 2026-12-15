@@ -9,6 +9,7 @@ namespace EuroCoinDownloader;
 public class CoinArchiveBuilder
 {
     private const string RequestLogFilename = "http-requests.log";
+    private const string DownloadedImagesDirectory = "downloaded-images";
     private const string TextAcceptHeader = "text/plain,text/html,application/xml;q=1.0,*/*;q=0.8";
     private const string ImageAcceptHeader = "image/png,image/jpg,image/;q=1.0,/*;q=0.8";
     private const int DefaultHttpRequestDelaySeconds = 10;
@@ -34,7 +35,8 @@ public class CoinArchiveBuilder
 
     /// <summary>
     /// Downloads and saves the robots.txt files for the relevant European Commission domains, fetches all country subpages,
-    /// downloads each coin image, renames it using ISO 3166-1 alpha-3 codes and sortable denominations, and writes the result to <paramref name="zipFilename"/>.
+    /// saves missing coin images in <see cref="DownloadedImagesDirectory"/> using ISO 3166-1 alpha-3 codes and sortable denominations,
+    /// and writes the downloaded images to <paramref name="zipFilename"/> after processing all countries.
     /// </summary>
     /// <param name="zipFilename">The output file path for the generated ZIP archive.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous archive creation operation.</returns>
@@ -51,19 +53,38 @@ public class CoinArchiveBuilder
         var countryLinks = ExtractCountryLinks(mainHtml, baseUri).ToArray();
         //Shuffle the country codes to randomize the download order and spread out the pressure on the European Commission's servers.
         Random.Shared.Shuffle(countryLinks);
-
-        if (File.Exists(zipFilename))
-        {
-            File.Delete(zipFilename);
-        }
-
-        using var zipStream = new FileStream(zipFilename, FileMode.Create);
-        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Create);
+        Directory.CreateDirectory(DownloadedImagesDirectory);
 
         for (var index = 0; index < countryLinks.Length; index++)
         {
             var (iso3, countryUri) = countryLinks[index];
-            await ProcessCountryAsync(archive, iso3, countryUri, index + 1, countryLinks.Length);
+            await ProcessCountryAsync(iso3, countryUri, index + 1, countryLinks.Length);
+        }
+
+        var zipPath = Path.GetFullPath(zipFilename);
+        var downloadedFiles = Directory.EnumerateFiles(DownloadedImagesDirectory, "*", SearchOption.AllDirectories)
+            .Where(file => !Path.GetFullPath(file).Equals(zipPath, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var zipDirectory = Path.GetDirectoryName(zipPath);
+        if (zipDirectory is not null)
+        {
+            Directory.CreateDirectory(zipDirectory);
+        }
+
+        if (File.Exists(zipPath))
+        {
+            File.Delete(zipPath);
+        }
+
+        using var zipStream = new FileStream(zipPath, FileMode.Create);
+        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Create);
+        foreach (var file in downloadedFiles)
+        {
+            var entryPath = Path.GetRelativePath(DownloadedImagesDirectory, file).Replace('\\', '/');
+            var entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+            await using var entryStream = entry.Open();
+            await using var imageStream = File.OpenRead(file);
+            await imageStream.CopyToAsync(entryStream);
         }
     }
 
@@ -95,15 +116,14 @@ public class CoinArchiveBuilder
     }
 
     /// <summary>
-    /// Downloads all valid euro coin images from a single country's subpage and adds them to the ZIP archive.
+    /// Downloads missing valid euro coin images from a single country's subpage to the image folder.
     /// </summary>
-    /// <param name="archive">The open <see cref="ZipArchive"/> receiving the coin image entries.</param>
     /// <param name="iso3">The lowercase ISO 3166-1 alpha-3 code for the country.</param>
     /// <param name="countryUri">The URI of the country's euro coin subpage.</param>
     /// <param name="countryNumber">The one-based position of this country in the download order.</param>
     /// <param name="totalCountries">The total number of countries to process.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous processing of the country's images.</returns>
-    private async Task ProcessCountryAsync(ZipArchive archive, string iso3, Uri countryUri, int countryNumber, int totalCountries)
+    private async Task ProcessCountryAsync(string iso3, Uri countryUri, int countryNumber, int totalCountries)
     {
         Console.WriteLine($"Processing {iso3.ToUpperInvariant()} ({countryUri}) country {countryNumber}/{totalCountries}...");
         var countryHtml = await GetStringWithLoggingAsync(countryUri);
@@ -135,22 +155,27 @@ public class CoinArchiveBuilder
                 ext = ".png";
 
             var basePath = $"{iso3}/{iso3}-{denom}";
-            var entryPath = $"{basePath}{ext}";
+            var relativePath = $"{basePath}{ext}";
             int seriesIdx = 2;
 
-            while (!seenFiles.Add(entryPath))
+            while (!seenFiles.Add(relativePath))
             {
-                entryPath = $"{basePath}-series{seriesIdx}{ext}";
+                relativePath = $"{basePath}-series{seriesIdx}{ext}";
                 seriesIdx++;
+            }
+
+            var imagePath = Path.Combine(DownloadedImagesDirectory, relativePath);
+            if (File.Exists(imagePath))
+            {
+                Console.WriteLine($"  Already downloaded {relativePath}.");
+                continue;
             }
 
             try
             {
-                var imageBytes = await GetByteArrayWithLoggingAsync(imgUri);
-                var entry = archive.CreateEntry(entryPath.Replace('\\', '/'), CompressionLevel.Optimal);
-                await using var entryStream = entry.Open();
-                await entryStream.WriteAsync(imageBytes);
-                Console.WriteLine($"  Saved {entryPath} (at {DateTime.Now:HH:mm:ss}).");
+                Directory.CreateDirectory(Path.GetDirectoryName(imagePath)!);
+                await DownloadImageToFileWithLoggingAsync(imgUri, imagePath);
+                Console.WriteLine($"  Saved {relativePath} (at {DateTime.Now:HH:mm:ss}).");
             }
             catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             {
@@ -170,11 +195,26 @@ public class CoinArchiveBuilder
         return await response.Content.ReadAsStringAsync();
     }
 
-    private async Task<byte[]> GetByteArrayWithLoggingAsync(Uri uri)
+    private async Task DownloadImageToFileWithLoggingAsync(Uri uri, string imagePath)
     {
         using var response = await SendWithRetryAsync(uri, ImageAcceptHeader);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync();
+
+        var temporaryPath = $"{imagePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using var imageStream = await response.Content.ReadAsStreamAsync();
+            await using var fileStream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await imageStream.CopyToAsync(fileStream);
+            File.Move(temporaryPath, imagePath);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
     }
 
     private async Task<HttpResponseMessage> SendWithRetryAsync(Uri uri, string acceptHeader)
