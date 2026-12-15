@@ -16,7 +16,7 @@ internal static class Program
         var ZipFilename = $"europe-euro-{DateTime.Now:yyyy-MM-dd}.zip";
 
         using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("EuroCoinDownloader/0.1 (contact: software@bjornlarsson.dev)");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("EuroCoinDownloader/0.1 (+https://github.com/klanderfri/EuroCoinDownloader; contact: software@bjornlarsson.dev)");
 
         var builder = new CoinArchiveBuilder(http, BaseUrl);
         await builder.BuildArchiveAsync(ZipFilename);
