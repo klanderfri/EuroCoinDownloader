@@ -1,7 +1,7 @@
 # Euro Coin Image Downloader
 
 ![.NET version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fklanderfri%2FEuroCoinDownloader%2Fmaster%2FEuroCoinDownloader%2FEuroCoinDownloader.csproj&query=%2F%2FTargetFramework&label=.NET&color=512BD4)
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
+![License](https://img.shields.io/github/license/klanderfri/EuroCoinDownloader)
 ![Latest Release](https://img.shields.io/github/v/release/klanderfri/EuroCoinDownloader)
 ![Last Commit](https://img.shields.io/github/last-commit/klanderfri/EuroCoinDownloader)
 
