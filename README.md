@@ -1,9 +1,14 @@
 # Euro Coin Image Downloader
 
+![.NET version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fklanderfri%2FEuroCoinDownloader%2Fmaster%2FEuroCoinDownloader%2FEuroCoinDownloader.csproj&query=%2F%2FTargetFramework&label=.NET&color=512BD4)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
+![Latest Release](https://img.shields.io/github/v/release/klanderfri/EuroCoinDownloader)
+![Last Commit](https://img.shields.io/github/last-commit/klanderfri/EuroCoinDownloader)
+
 ![Type: AI Generated](https://img.shields.io/badge/Code--Type-AI%20Generated-blueviolet)
-![Base: Google Gemini](https://img.shields.io/badge/Code--Base-Google%20Gemini-4285F4?logo=google&logoColor=white)
-![Edits: GitHub Copilot](https://img.shields.io/badge/Code--Edits-GitHub%20Copilot-2F363D?logo=githubcopilot&logoColor=white)
-![IDE: Visual Studio 2026](https://img.shields.io/badge/IDE-Visual%20Studio%202026-5C2D91?logo=visualstudio&logoColor=white)
+![Base: Google Gemini](https://img.shields.io/badge/Code--Base-Google%20Gemini-4285F4)
+![Edits: GitHub Copilot](https://img.shields.io/badge/Code--Edits-GitHub%20Copilot-2F363D)
+![IDE: Visual Studio 2026](https://img.shields.io/badge/IDE-Visual%20Studio%202026-5C2D91)
 
 A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` files for the `europa.eu` subdomains before scraping the European Commission's national sides of euro coins pages in a randomized country order. Coin images are saved in the `downloaded-images` folder using ISO 3166-1 alpha-3 country codes and sortable denominations (`cent01`–`euro02`); existing images are reused without another request, and the downloaded files are packaged into a date-stamped ZIP archive (`europe-euro-yyyy-MM-dd.zip`) after country processing completes.
 
