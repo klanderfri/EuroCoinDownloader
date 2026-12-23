@@ -48,4 +48,3 @@ This repository is primarily AI-generated and was built using a human-supervised
 * **Initial Architecture & Base Code:** Generated with **Google Gemini**.
 * **Code Iteration & Refinement:** Edited and expanded using **GitHub Copilot** (Free Tier) inside **Visual Studio 2026**.
 * **Human Contribution:** Project direction, supervision, testing, and minor numerical/parameter adjustments.
-Använd koden med försiktighet.
