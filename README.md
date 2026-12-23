@@ -10,7 +10,7 @@
 ![Edits: GitHub Copilot](https://img.shields.io/badge/Code--Edits-GitHub%20Copilot-2F363D)
 ![IDE: Visual Studio 2026](https://img.shields.io/badge/IDE-Visual%20Studio%202026-5C2D91)
 
-A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` files for the `europa.eu` subdomains before scraping the European Commission's national sides of euro coins pages in a randomized country order. Coin images are saved in the `downloaded-images` folder using ISO 3166-1 alpha-3 country codes and sortable denominations (`cent01`–`euro02`); existing images are reused without another request, and the downloaded files are packaged into a date-stamped ZIP archive (`europe-euro-yyyy-MM-dd.zip`) after country processing completes.
+A zero-dependency .NET console solution that downloads and saves `robots.txt` files for the `europa.eu` subdomains before scraping the European Commission's national sides of euro coins pages in a randomized country order. Coin images are saved in the `downloaded-images` folder using ISO 3166-1 alpha-3 country codes and sortable denominations (`cent01`–`euro02`); existing images are reused without another request, and the downloaded files are packaged into a date-stamped ZIP archive (`europe-euro-yyyy-MM-dd.zip`) after country processing completes.
 
 ## Solution Structure 📂
 
@@ -33,7 +33,7 @@ dotnet run --project EuroCoinDownloader
 
 `EuroCoinDownloader` is designed for low-volume, non-commercial educational use and follows standard web-crawling etiquette:
 
-- **Transparent Identification:** All requests send an RFC-compliant `User-Agent` header linking back to this repository along with a direct contact email (`software@bjornlarsson.dev`).
+- **Transparent Identification:** All requests send an RFC-compliant `User-Agent` header linking back to this repository along with a direct contact email.
 - **`robots.txt` Compliance:** Before scraping any pages or assets, the application fetches and saves the target subdomain's `robots.txt` file for future troubleshooting. `Crawl-delay` directives are manually read and respected.
 - **Sequential Pacing & Jitter:** Requests execute strictly sequentially with a concurrency of 1 with a minimum **10-second delay** plus randomized jitter between consecutive calls to prevent burst traffic.
 - **Backoff & Retry Limits:** If the server responds with `429 Too Many Requests` or `503 Service Unavailable`, the client honors the `Retry-After` header (or applies an increasing backoff) and halts after a small, bounded number of retries.
