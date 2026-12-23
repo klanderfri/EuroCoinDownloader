@@ -12,7 +12,7 @@
 
 A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` files for the `europa.eu` subdomains before scraping the European Commission's national sides of euro coins pages in a randomized country order. Coin images are saved in the `downloaded-images` folder using ISO 3166-1 alpha-3 country codes and sortable denominations (`cent01`–`euro02`); existing images are reused without another request, and the downloaded files are packaged into a date-stamped ZIP archive (`europe-euro-yyyy-MM-dd.zip`) after country processing completes.
 
-## Solution Structure
+## Solution Structure 📂
 
 - `EuroCoinDownloader.sln` — Visual Studio / .NET solution file
 - `EuroCoinDownloader/EuroCoinDownloader.csproj` — .NET 8 project file (with XML documentation generation enabled)
@@ -23,13 +23,13 @@ A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` 
 - `EuroCoinDownloader/HtmlParser.cs` — Regex-free HTML tag, inner text, and attribute extraction helpers
 - `EuroCoinDownloader/DenominationParser.cs` — Tokenizes coin metadata into `centXX` / `euroXX` format
 
-## How to Run
+## How to Run 🚀
 
 ```bash
 dotnet run --project EuroCoinDownloader
 ```
 
-## Crawler Policy & Rate Limiting
+## Crawler Policy & Rate Limiting 🚦
 
 `EuroCoinDownloader` is designed for low-volume, non-commercial educational use and follows standard web-crawling etiquette:
 
