@@ -1,5 +1,10 @@
 # Euro Coin Image Downloader
 
+![Type: AI Generated](https://img.shields.io/badge/Code--Type-AI%20Generated-blueviolet)
+![Base: Google Gemini](https://img.shields.io/badge/Code--Base-Google%20Gemini-4285F4?logo=google&logoColor=white)
+![Edits: GitHub Copilot](https://img.shields.io/badge/Code--Edits-GitHub%20Copilot-2F363D?logo=githubcopilot&logoColor=white)
+![IDE: Visual Studio 2026](https://img.shields.io/badge/IDE-Visual%20Studio%202026-5C2D91?logo=visualstudio&logoColor=white)
+
 A zero-dependency .NET 8 console solution that downloads and saves `robots.txt` files for the `europa.eu` subdomains before scraping the European Commission's national sides of euro coins pages in a randomized country order. Coin images are saved in the `downloaded-images` folder using ISO 3166-1 alpha-3 country codes and sortable denominations (`cent01`–`euro02`); existing images are reused without another request, and the downloaded files are packaged into a date-stamped ZIP archive (`europe-euro-yyyy-MM-dd.zip`) after country processing completes.
 
 ## Solution Structure
@@ -30,3 +35,12 @@ dotnet run --project EuroCoinDownloader
 - **Request Auditing:** Every outgoing HTTP request and response status is logged with timestamps to `http-requests.log` for transparency and debugging.
 - **File caching:** Downloaded images are stored locally, and checked for before sending a HTTP request, to prevent unnecessary traffic from re-download of already successful downloads.
 - **Randomized request queue:** The order of country processing is randomized to spread the load across the server resources and prevent excessive requests for files belonging to countries in the beginning of the alphabet.
+
+## AI Development Disclosure 🤖
+
+This repository is primarily AI-generated and was built using a human-supervised AI workflow:
+
+* **Initial Architecture & Base Code:** Generated with **Google Gemini**.
+* **Code Iteration & Refinement:** Edited and expanded using **GitHub Copilot** (Free Tier) inside **Visual Studio 2026**.
+* **Human Contribution:** Project direction, supervision, testing, and minor numerical/parameter adjustments.
+Använd koden med försiktighet.
