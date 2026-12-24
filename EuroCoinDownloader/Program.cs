@@ -39,7 +39,7 @@ internal static class Program
     private static string GetUserAgent()
     {
         var softwareName = "EuroCoinDownloader";
-        var version = "0.2";
+        var version = "0.3";
         var website = "https://github.com/klanderfri/EuroCoinDownloader";
         var email = "software@bjornlarsson.dev";
         var userAgent = new StringBuilder($"{softwareName}/{version} (+{website}; contact: {email}");
