@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace EuroCoinDownloader;
 
 /// <summary>
@@ -16,7 +19,7 @@ internal static class Program
         var ZipFilename = $"europe-euro-{DateTime.Now:yyyy-MM-dd}.zip";
 
         using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("EuroCoinDownloader/0.2 (+https://github.com/klanderfri/EuroCoinDownloader; contact: software@bjornlarsson.dev)");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(GetUserAgent());
 
         try
         {
@@ -31,5 +34,23 @@ internal static class Program
             Console.Error.WriteLine($"ERROR: {ex.Message}");
             return 1;
         }
+    }
+
+    private static string GetUserAgent()
+    {
+        var softwareName = "EuroCoinDownloader";
+        var version = "0.2";
+        var website = "https://github.com/klanderfri/EuroCoinDownloader";
+        var email = "software@bjornlarsson.dev";
+        var userAgent = new StringBuilder($"{softwareName}/{version} (+{website}; contact: {email}");
+
+        var countryCode = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        if (!string.IsNullOrWhiteSpace(countryCode) && !countryCode.Equals("IV", StringComparison.OrdinalIgnoreCase))
+        {
+            userAgent.Append($"; origin: {countryCode.ToUpperInvariant()}");
+        }
+
+        userAgent.Append(')');
+        return userAgent.ToString();
     }
 }

@@ -33,7 +33,7 @@ dotnet run --project EuroCoinDownloader
 
 `EuroCoinDownloader` is designed for low-volume, non-commercial educational use and follows standard web-crawling etiquette:
 
-- **Transparent Identification:** All requests send an RFC-compliant `User-Agent` header linking back to this repository along with a direct contact email.
+- **Transparent Identification:** All requests send an RFC-compliant `User-Agent` header linking back to this repository along with a direct contact email. When available, it also includes the machine's two-letter ISO 3166-1 alpha-2 origin country code (for example, `origin: SE` for Sweden).
 - **`robots.txt` Compliance:** Before scraping any pages or assets, the application fetches and saves the target subdomain's `robots.txt` file for future troubleshooting. `Crawl-delay` directives are manually read and respected.
 - **Sequential Pacing & Jitter:** Requests execute strictly sequentially with a concurrency of 1 with a minimum **10-second delay** plus randomized jitter between consecutive calls to prevent burst traffic.
 - **Backoff & Retry Limits:** If the server responds with `429 Too Many Requests` or `503 Service Unavailable`, the client honors the `Retry-After` header (or applies an increasing backoff) and halts after a small, bounded number of retries.
