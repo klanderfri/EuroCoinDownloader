@@ -273,6 +273,7 @@ public class CoinArchiveBuilder
                 Console.WriteLine($"  Received HTTP {(int)response.StatusCode}. Retrying {uri} after {delay:mm\\:ss\\.fff} (at {retryAt:HH:mm:ss}).");
                 _nextRequestDelay = delay;
                 await Task.Delay(delay);
+                continue;
             }
 
             //Response specifically indicates that access is denied, stop retrying and throw an exception.
