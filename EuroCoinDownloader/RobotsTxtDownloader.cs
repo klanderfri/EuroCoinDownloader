@@ -81,7 +81,7 @@ public sealed class RobotsTxtDownloader
         foreach (var host in _hosts)
         {
             var robotsUri = new Uri($"https://{host}/robots.txt");
-            Console.WriteLine($"Fetching robots.txt from {host}...");
+            Console.WriteLine($"Fetching robots.txt from {host} ...");
             var robotsText = await _getContentAsync(robotsUri);
             var filename = Path.Combine(OutputDirectory, $"{host}.txt");
             await File.WriteAllTextAsync(filename, robotsText);
