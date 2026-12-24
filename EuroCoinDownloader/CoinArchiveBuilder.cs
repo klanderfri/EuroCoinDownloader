@@ -178,7 +178,7 @@ public class CoinArchiveBuilder
                 await DownloadImageToFileWithLoggingAsync(imgUri, imagePath);
                 Console.WriteLine($"  Saved {relativePath} (at {DateTime.Now:HH:mm:ss}).");
             }
-            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+            catch (HttpRequestException)
             {
                 throw;
             }
@@ -244,31 +244,55 @@ public class CoinArchiveBuilder
             var response = await _http.SendAsync(request);
             attempt++;
 
-            if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
+            //Handle the response based on its status code.
+
+            //Successfull response, reset the delay and return the response.
+            if (response.StatusCode is HttpStatusCode.OK)
             {
                 _nextRequestDelay = GetDefaultRequestDelay();
                 return response;
             }
 
-            var statusCode = response.StatusCode;
-            if (attempt > SecondsAddedToRetries.Length)
+            //Response indicates that the server is busy or rate limiting, retry after a delay if we haven't exceeded the maximum number of retries.
+            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             {
-                var reasonPhrase = response.ReasonPhrase;
+                if (attempt > SecondsAddedToRetries.Length)
+                {
+                    response.Dispose();
+                    _nextRequestDelay = GetDefaultRequestDelay();
+                    throw new HttpRequestException(
+                        $"Request for {uri} failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}) after {attempt} attempts. Stopping.",
+                        null,
+                        response.StatusCode);
+                }
+
+                var delay = TimeSpan.FromSeconds(SecondsAddedToRetries[attempt - 1]) + GetRequestJitter() + GetDefaultRequestDelay();
+                response.Dispose();
+
+                var retryAt = DateTime.Now.Add(delay);
+                Console.WriteLine($"  Received HTTP {(int)response.StatusCode}. Retrying {uri} after {delay:mm\\:ss\\.fff} (at {retryAt:HH:mm:ss}).");
+                _nextRequestDelay = delay;
+                await Task.Delay(delay);
+            }
+
+            //Response specifically indicates that access is denied, stop retrying and throw an exception.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
                 response.Dispose();
                 _nextRequestDelay = GetDefaultRequestDelay();
                 throw new HttpRequestException(
-                    $"Request for {uri} failed with HTTP {(int)statusCode} ({reasonPhrase}) after {attempt} attempts.",
+                    $"Request for {uri} failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). Access was denied; stopping.",
                     null,
-                    statusCode);
+                    response.StatusCode);
             }
 
-            var delay = TimeSpan.FromSeconds(SecondsAddedToRetries[attempt - 1]) + GetRequestJitter() + GetDefaultRequestDelay();
+            //Response indicates some other error, stop retrying and throw an exception.
             response.Dispose();
-
-            var retryAt = DateTime.Now.Add(delay);
-            Console.WriteLine($"  Received HTTP {(int)statusCode}. Retrying {uri} after {delay:mm\\:ss\\.fff} (at {retryAt:HH:mm:ss}).");
-            _nextRequestDelay = delay;
-            await Task.Delay(delay);
+            _nextRequestDelay = GetDefaultRequestDelay();
+            throw new HttpRequestException(
+                $"Request for {uri} failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). Stopping.",
+                null,
+                response.StatusCode);
         }
     }
 
